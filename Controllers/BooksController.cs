@@ -1,7 +1,6 @@
-﻿using Library.Data;
-using Library.Models;
+﻿using Library.Models;
+using Library.Services;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace Library.Controllers
 {
@@ -9,74 +8,40 @@ namespace Library.Controllers
     [Route("api/[controller]")]
     public class BooksController : ControllerBase
     {
-        private readonly LibContext _context;
+        private readonly IBookService _service;
 
-        public BooksController(LibContext context)
+        public BooksController(IBookService service)
         {
-            _context = context;
+            _service = service;
         }
 
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<Book>>> GetAll()
-        {
-            var books = await _context.Books
-                .Include(b => b.Author)
-                .ToListAsync();
-            return Ok(books);
-        }
+        public async Task<ActionResult<IEnumerable<Book>>> GetAll() =>
+            Ok(await _service.GetAllAsync());
 
         [HttpGet("{id}")]
         public async Task<ActionResult<Book>> GetById(int id)
         {
-            var book = await _context.Books
-                .Include(b => b.Author)
-                .FirstOrDefaultAsync(b => b.Id == id);
-
-            if (book == null)
-                return NotFound("Book not found");
-
-            return Ok(book);
+            var book = await _service.GetByIdAsync(id);
+            return book is null ? NotFound("Book not found") : Ok(book);
         }
 
         [HttpPost]
-        public async Task<ActionResult> Create(Book book)
+        public async Task<ActionResult<Book>> Create(Book book)
         {
             if (string.IsNullOrWhiteSpace(book.Title))
                 return BadRequest("Book title cannot be empty");
 
-            var authorExists = await _context.Authors.AnyAsync(a => a.Id == book.AuthorId);
-            if (!authorExists)
-                return BadRequest("The specified author does not exist");
-
-            _context.Books.Add(book);
-            await _context.SaveChangesAsync();
-
-            return CreatedAtAction(nameof(GetById), new { id = book.Id }, book);
+            var createdBook = await _service.CreateAsync(book);
+            return CreatedAtAction(nameof(GetById), new { id = createdBook.Id }, createdBook);
         }
 
         [HttpPut("{id}")]
-        public async Task<ActionResult> Update(int id, Book updatedBook)
-        {
-            if (id != updatedBook.Id)
-                return BadRequest("Book ID mismatch");
-
-            _context.Entry(updatedBook).State = EntityState.Modified;
-            await _context.SaveChangesAsync();
-
-            return NoContent();
-        }
+        public async Task<ActionResult> Update(int id, Book book) =>
+            await _service.UpdateAsync(id, book) ? NoContent() : NotFound("Book not found");
 
         [HttpDelete("{id}")]
-        public async Task<ActionResult> Delete(int id)
-        {
-            var book = await _context.Books.FindAsync(id);
-            if (book == null)
-                return NotFound("Book not found");
-
-            _context.Books.Remove(book);
-            await _context.SaveChangesAsync();
-
-            return NoContent();
-        }
+        public async Task<ActionResult> Delete(int id) =>
+            await _service.DeleteAsync(id) ? NoContent() : NotFound("Book not found");
     }
 }

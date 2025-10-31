@@ -1,11 +1,14 @@
 using Library.Data;
-using Library.Models;
+using Library.Extensions;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddDbContext<LibContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+builder.Services.AddRepositoryServices();
+builder.Services.AddBusinessServices();
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();

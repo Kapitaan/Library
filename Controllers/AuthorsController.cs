@@ -1,7 +1,6 @@
-﻿using Library.Data;
-using Library.Models;
+﻿using Library.Models;
+using Library.Services;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace Library.Controllers
 {
@@ -9,66 +8,40 @@ namespace Library.Controllers
     [Route("api/[controller]")]
     public class AuthorsController : ControllerBase
     {
-        private readonly LibContext _context;
+        private readonly IAuthorService _service;
 
-        public AuthorsController(LibContext context)
+        public AuthorsController(IAuthorService service)
         {
-            _context = context;
+            _service = service;
         }
 
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<Author>>> GetAll()
-        {
-            var authors = await _context.Authors
-                .Include(a => a.Books)
-                .ToListAsync();
-            return Ok(authors);
-        }
+        public async Task<ActionResult<IEnumerable<Author>>> GetAll() =>
+            Ok(await _service.GetAllAsync());
 
         [HttpGet("{id}")]
         public async Task<ActionResult<Author>> GetById(int id)
         {
-            var author = await _context.Authors
-                .Include(a => a.Books)
-                .FirstOrDefaultAsync(a => a.Id == id);
-
-            if (author == null)
-                return NotFound("Author not found");
-
-            return Ok(author);
+            var author = await _service.GetByIdAsync(id);
+            return author is null ? NotFound("Author not found") : Ok(author);
         }
 
         [HttpPost]
-        public async Task<ActionResult> Create(Author author)
+        public async Task<ActionResult<Author>> Create(Author author)
         {
-            _context.Authors.Add(author);
-            await _context.SaveChangesAsync();
-            return CreatedAtAction(nameof(GetById), new { id = author.Id }, author);
+            if (string.IsNullOrWhiteSpace(author.Name))
+                return BadRequest("Author name cannot be empty");
+
+            var createdAuthor = await _service.CreateAsync(author);
+            return CreatedAtAction(nameof(GetById), new { id = createdAuthor.Id }, createdAuthor);
         }
 
         [HttpPut("{id}")]
-        public async Task<ActionResult> Update(int id, Author updatedAuthor)
-        {
-            if (id != updatedAuthor.Id)
-                return BadRequest("Author ID mismatch");
-
-            _context.Entry(updatedAuthor).State = EntityState.Modified;
-            await _context.SaveChangesAsync();
-
-            return NoContent();
-        }
+        public async Task<ActionResult> Update(int id, Author author) =>
+            await _service.UpdateAsync(id, author) ? NoContent() : NotFound("Author not found");
 
         [HttpDelete("{id}")]
-        public async Task<ActionResult> Delete(int id)
-        {
-            var author = await _context.Authors.FindAsync(id);
-            if (author == null)
-                return NotFound("Author not found");
-
-            _context.Authors.Remove(author);
-            await _context.SaveChangesAsync();
-
-            return NoContent();
-        }
+        public async Task<ActionResult> Delete(int id) =>
+            await _service.DeleteAsync(id) ? NoContent() : NotFound("Author not found");
     }
 }
